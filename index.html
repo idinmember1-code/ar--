@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>HeartAR — หัวใจในร่างกายคุณ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0509;
+    --crimson:#ff3b5c;
+    --deep:#b3122e;
+    --rose:#ff8fa3;
+    --vein:#5b6bff;
+    --gold:#ffb84d;
+    --ink:#fbf1f1;
+    --dim:#a98a90;
+    --panel:rgba(16,8,11,0.76);
+    --line:rgba(255,255,255,0.09);
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{ width:100%; height:100%; background:var(--bg); color:var(--ink);
+    font-family:'Inter',sans-serif; overflow:hidden; -webkit-tap-highlight-color:transparent;}
+  #stage{ position:relative; width:100vw; height:100vh; display:flex; align-items:center; justify-content:center;}
+  video, canvas{ position:absolute; top:0; left:0; width:100%; height:100%; object-fit:cover;}
+  video{ transform:scaleX(-1); filter:saturate(0.4) brightness(0.55) contrast(1.08);}
+  #hudCanvas{ z-index:3; }
+  #vignette{ position:absolute; inset:0; z-index:4; pointer-events:none;
+    background:radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.6) 100%);}
+  #scanlines{ position:absolute; inset:0; z-index:4; pointer-events:none;
+    background:repeating-linear-gradient(to bottom, rgba(255,255,255,0.014) 0px, rgba(255,255,255,0.014) 1px, transparent 1px, transparent 3px);
+    mix-blend-mode:overlay;}
+
+  #topbar{ position:absolute; top:0; left:0; right:0; z-index:10; display:flex; align-items:center;
+    justify-content:space-between; padding:18px 22px; pointer-events:none;}
+  #brand{ font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:18px; display:flex; align-items:center; gap:8px;}
+  #brand .dot{ width:9px; height:9px; border-radius:50%; background:var(--crimson);
+    box-shadow:0 0 10px var(--crimson), 0 0 20px var(--crimson); animation:beatDot 0.86s ease-in-out infinite;}
+  @keyframes beatDot{ 0%,100%{transform:scale(1);} 15%{transform:scale(1.5);} 30%{transform:scale(1);} 45%{transform:scale(1.25);} 60%{transform:scale(1);} }
+  #status{ font-family:'Space Grotesk',sans-serif; font-size:11px; letter-spacing:0.14em; text-transform:uppercase;
+    color:var(--dim); display:flex; align-items:center; gap:8px; pointer-events:auto; background:var(--panel);
+    border:1px solid var(--line); padding:7px 12px; border-radius:100px; backdrop-filter:blur(10px);}
+  #statusDot{ width:7px; height:7px; border-radius:50%; background:#ff4d4d; transition:background 0.2s;}
+  #statusDot.live{ background:#3dffb0; box-shadow:0 0 8px #3dffb0;}
+
+  #bpmReadout{ position:absolute; top:16px; left:50%; transform:translateX(-50%); z-index:10;
+    display:flex; align-items:center; gap:10px; background:var(--panel); border:1px solid var(--line);
+    padding:8px 18px; border-radius:100px; backdrop-filter:blur(10px); font-family:'JetBrains Mono',monospace;}
+  #bpmVal{ font-size:20px; font-weight:600; color:var(--crimson);}
+  #bpmUnit{ font-size:10px; color:var(--dim); letter-spacing:0.1em;}
+
+  #ecgStrip{ position:absolute; bottom:96px; left:50%; transform:translateX(-50%); z-index:9;
+    width:min(560px,84vw); height:56px; background:var(--panel); border:1px solid var(--line);
+    border-radius:14px; backdrop-filter:blur(10px); overflow:hidden;}
+
+  #startOverlay{ position:absolute; inset:0; z-index:50;
+    background:radial-gradient(ellipse at 50% 28%, #1a0a10 0%, #060305 72%);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:32px;}
+  #startOverlay .eyebrow{ font-family:'Space Grotesk',sans-serif; font-size:11px; letter-spacing:0.22em;
+    text-transform:uppercase; color:var(--crimson); margin-bottom:18px;}
+  #startOverlay h1{ font-family:'Space Grotesk',sans-serif; font-size:clamp(28px,6vw,50px); font-weight:700; line-height:1.08;
+    background:linear-gradient(120deg,#fff 15%, var(--rose) 50%, var(--crimson) 90%);
+    -webkit-background-clip:text; background-clip:text; color:transparent; max-width:720px;}
+  #startOverlay p{ color:var(--dim); font-size:15px; margin-top:16px; max-width:460px; line-height:1.65;}
+  #startBtn{ margin-top:34px; font-family:'Space Grotesk',sans-serif; font-weight:600; font-size:15px; color:#0a0509;
+    background:linear-gradient(120deg,var(--crimson),var(--gold)); border:none; padding:15px 34px; border-radius:100px;
+    cursor:pointer; box-shadow:0 0 30px rgba(255,59,92,0.28); transition:transform 0.15s ease, box-shadow 0.15s ease;}
+  #startBtn:hover{ transform:translateY(-2px); box-shadow:0 0 40px rgba(255,59,92,0.42);}
+  #startErr{ margin-top:18px; color:#ff8080; font-size:13px; max-width:440px; display:none;}
+  .hint-row{ display:flex; gap:22px; margin-top:36px; flex-wrap:wrap; justify-content:center;}
+  .hint{ display:flex; flex-direction:column; align-items:center; gap:8px; color:var(--dim); font-size:12px; width:118px;}
+  .hint .icon{ width:44px; height:44px; border-radius:14px; border:1px solid var(--line); background:var(--panel);
+    display:flex; align-items:center; justify-content:center; font-size:20px;}
+
+  #dock{ position:absolute; bottom:22px; left:50%; transform:translateX(-50%); z-index:10; display:flex;
+    align-items:center; gap:12px; background:var(--panel); border:1px solid var(--line); padding:11px 16px;
+    border-radius:100px; backdrop-filter:blur(14px); box-shadow:0 8px 32px rgba(0,0,0,0.45); flex-wrap:wrap; justify-content:center; max-width:94vw;}
+  .dock-btn{ width:38px; height:38px; border-radius:50%; border:1px solid var(--line); background:rgba(255,255,255,0.03);
+    color:var(--ink); display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:16px;
+    transition:background 0.12s ease, transform 0.12s ease;}
+  .dock-btn:hover{ background:rgba(255,255,255,0.09); transform:translateY(-1px);}
+  .dock-btn.active{ background:var(--crimson); color:#0a0509;}
+  #bpmWrap{ display:flex; align-items:center; gap:8px; padding:0 10px; border-right:1px solid var(--line);}
+  #bpmSlider{ width:110px; accent-color:var(--crimson);}
+  #bpmWrap span{ font-size:11px; color:var(--dim); font-family:'JetBrains Mono',monospace; width:52px;}
+
+  #infoPanel{ position:absolute; right:18px; bottom:22px; z-index:20; width:min(320px,86vw);
+    background:var(--panel); border:1px solid var(--line); border-radius:18px; backdrop-filter:blur(16px);
+    padding:18px 18px 16px; box-shadow:0 12px 40px rgba(0,0,0,0.5);
+    transform:translateY(20px) scale(0.96); opacity:0; pointer-events:none; transition:all 0.22s ease;}
+  #infoPanel.show{ transform:translateY(0) scale(1); opacity:1; pointer-events:auto;}
+  #infoPanel .tag{ display:inline-flex; align-items:center; gap:6px; font-family:'Space Grotesk',sans-serif;
+    font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:var(--dim); margin-bottom:8px;}
+  #infoPanel .tag .sw{ width:9px; height:9px; border-radius:50%;}
+  #infoPanel h3{ font-family:'Space Grotesk',sans-serif; font-size:18px; margin-bottom:8px; line-height:1.3;}
+  #infoPanel p{ font-size:13px; color:#e8d9db; line-height:1.65;}
+  #infoClose{ position:absolute; top:12px; right:14px; cursor:pointer; color:var(--dim); font-size:16px; background:none; border:none;}
+
+  @media (max-width:560px){
+    #dock{ gap:8px; padding:9px 11px;}
+    .dock-btn{ width:33px; height:33px; font-size:14px;}
+    #bpmSlider{ width:64px;}
+    #ecgStrip{ bottom:86px; height:44px;}
+    .hint-row{ gap:12px;}
+    .hint{ width:90px;}
+    #infoPanel{ right:10px; left:10px; width:auto; bottom:150px;}
+  }
+  @media (prefers-reduced-motion: reduce){ * { transition:none !important; } #brand .dot{animation:none;} }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <video id="video" playsinline autoplay muted></video>
+  <canvas id="hudCanvas"></canvas>
+  <div id="vignette"></div>
+  <div id="scanlines"></div>
+
+  <div id="topbar">
+    <div id="brand"><span class="dot"></span>HeartAR</div>
+    <div id="status"><span id="statusDot"></span><span id="statusText">กล้องยังไม่เปิด</span></div>
+  </div>
+
+  <div id="bpmReadout"><span id="bpmVal">75</span><span id="bpmUnit">BPM</span></div>
+  <canvas id="ecgStrip"></canvas>
+
+  <div id="infoPanel">
+    <button id="infoClose">✕</button>
+    <div class="tag"><span class="sw" id="infoSw"></span><span id="infoTag">ส่วนประกอบ</span></div>
+    <h3 id="infoTitle">—</h3>
+    <p id="infoDesc">แตะจุดบนหัวใจเพื่อดูคำอธิบาย</p>
+  </div>
+
+  <div id="dock" style="display:none;">
+    <div id="bpmWrap">
+      <span>♥ BPM</span>
+      <input type="range" id="bpmSlider" min="40" max="160" value="75">
+    </div>
+    <button class="dock-btn active" id="labelsBtn" title="แสดง/ซ่อนจุดอธิบาย">🏷</button>
+    <button class="dock-btn" id="cameraBtn" title="ซ่อน/แสดงกล้อง">👁</button>
+    <button class="dock-btn" id="saveBtn" title="บันทึกภาพหน้าจอ">⬇</button>
+  </div>
+
+  <div id="startOverlay">
+    <div class="eyebrow">Anatomy · Augmented Reality</div>
+    <h1>เห็นหัวใจตัวเอง<br>เต้นอยู่ในอก</h1>
+    <p>ระบบตรวจจับท่าทางร่างกายจะวางโมเดลหัวใจซ้อนทับบนอกของคุณแบบเรียลไทม์ พร้อมจุดอธิบายแต่ละห้องหัวใจและหลอดเลือดสำคัญ</p>
+    <button id="startBtn">เปิดกล้องแล้วเริ่มดู</button>
+    <div id="startErr"></div>
+    <div class="hint-row">
+      <div class="hint"><div class="icon">🧍</div>ยืนให้เห็นครึ่งตัวบน</div>
+      <div class="hint"><div class="icon">💗</div>หัวใจจะซ้อนบนอก</div>
+      <div class="hint"><div class="icon">👆</div>แตะจุดเพื่ออ่านข้อมูล</div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script>
+(function(){
+  const video = document.getElementById('video');
+  const hudCanvas = document.getElementById('hudCanvas');
+  const hctx = hudCanvas.getContext('2d');
+  const ecgCanvas = document.getElementById('ecgStrip');
+  const ectx = ecgCanvas.getContext('2d');
+  const startOverlay = document.getElementById('startOverlay');
+  const startBtn = document.getElementById('startBtn');
+  const startErr = document.getElementById('startErr');
+  const dock = document.getElementById('dock');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const bpmSlider = document.getElementById('bpmSlider');
+  const bpmVal = document.getElementById('bpmVal');
+  const labelsBtn = document.getElementById('labelsBtn');
+  const cameraBtn = document.getElementById('cameraBtn');
+  const saveBtn = document.getElementById('saveBtn');
+  const infoPanel = document.getElementById('infoPanel');
+  const infoClose = document.getElementById('infoClose');
+  const infoTitle = document.getElementById('infoTitle');
+  const infoDesc = document.getElementById('infoDesc');
+  const infoTag = document.getElementById('infoTag');
+  const infoSw = document.getElementById('infoSw');
+
+  let bpm = 75;
+  let showLabels = true;
+  let cameraVisible = true;
+  let lastPoseFound = false;
+  let hotspotScreenPositions = []; // recomputed each frame
+
+  bpmSlider.addEventListener('input', ()=>{ bpm = parseInt(bpmSlider.value,10); bpmVal.textContent = bpm; });
+  labelsBtn.addEventListener('click', ()=>{ showLabels = !showLabels; labelsBtn.classList.toggle('active', showLabels); });
+  cameraBtn.addEventListener('click', ()=>{ cameraVisible = !cameraVisible; video.style.visibility = cameraVisible ? 'visible':'hidden'; });
+  infoClose.addEventListener('click', ()=> infoPanel.classList.remove('show'));
+  saveBtn.addEventListener('click', ()=>{
+    const out = document.createElement('canvas');
+    out.width = hudCanvas.width; out.height = hudCanvas.height;
+    const octx = out.getContext('2d');
+    octx.fillStyle = '#0a0509'; octx.fillRect(0,0,out.width,out.height);
+    if(cameraVisible){
+      octx.save(); octx.translate(out.width,0); octx.scale(-1,1);
+      octx.filter = 'saturate(0.4) brightness(0.55) contrast(1.08)';
+      octx.drawImage(video,0,0,out.width,out.height);
+      octx.restore();
+    }
+    octx.drawImage(hudCanvas,0,0);
+    const a = document.createElement('a'); a.download = 'heartar.png'; a.href = out.toDataURL('image/png'); a.click();
+  });
+
+  function resize(){
+    hudCanvas.width = window.innerWidth; hudCanvas.height = window.innerHeight;
+    const r = ecgCanvas.getBoundingClientRect();
+    ecgCanvas.width = r.width * (window.devicePixelRatio||1);
+    ecgCanvas.height = r.height * (window.devicePixelRatio||1);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- heart part data ----------
+  const PARTS = {
+    la: { title:'หัวใจห้องบนซ้าย (Left Atrium)', tag:'เลือดมีออกซิเจน', color:'#ff8fa3',
+      desc:'รับเลือดแดงที่ฟอกจากปอดผ่านหลอดเลือดปอด ก่อนส่งต่อลงห้องล่างซ้าย' },
+    ra: { title:'หัวใจห้องบนขวา (Right Atrium)', tag:'เลือดใช้ออกซิเจนแล้ว', color:'#5b6bff',
+      desc:'รับเลือดดำจากทั่วร่างกายผ่านเวนาคาวา ก่อนส่งต่อลงห้องล่างขวา' },
+    lv: { title:'หัวใจห้องล่างซ้าย (Left Ventricle)', tag:'ผนังหนาที่สุด', color:'#ff3b5c',
+      desc:'ห้องที่มีกล้ามเนื้อหนาแน่นที่สุด บีบตัวแรงส่งเลือดแดงออกทางเอออร์ตาไปเลี้ยงทั่วร่างกาย' },
+    rv: { title:'หัวใจห้องล่างขวา (Right Ventricle)', tag:'ปั๊มไปฟอกที่ปอด', color:'#4a5bdb',
+      desc:'บีบตัวส่งเลือดดำไปยังปอดผ่านหลอดเลือดแดงปอดเพื่อแลกเปลี่ยนออกซิเจน' },
+    aorta: { title:'เอออร์ตา (Aorta)', tag:'หลอดเลือดใหญ่ที่สุด', color:'#ffb84d',
+      desc:'หลอดเลือดแดงใหญ่ที่สุดในร่างกาย ลำเลียงเลือดแดงออกจากห้องล่างซ้ายไปทั่วร่างกาย' },
+    pa: { title:'หลอดเลือดแดงปอด (Pulmonary Artery)', tag:'นำเลือดดำไปฟอก', color:'#8f7bff',
+      desc:'แม้ชื่อจะเป็น "หลอดเลือดแดง" แต่ลำเลียงเลือดดำจากหัวใจไปฟอกที่ปอด' },
+    vc: { title:'เวนาคาวา (Vena Cava)', tag:'หลอดเลือดดำใหญ่', color:'#6a4b6f',
+      desc:'หลอดเลือดดำใหญ่ที่นำเลือดใช้ออกซิเจนแล้วจากร่างกายกลับเข้าสู่ห้องบนขวา' },
+    valve: { title:'ลิ้นหัวใจ (Heart Valves)', tag:'กันเลือดไหลย้อน', color:'#ffd23d',
+      desc:'แผ่นลิ้นที่ปิด-เปิดตามจังหวะการบีบตัว ป้องกันเลือดไหลย้อนกลับ และทำให้เกิดเสียง "ตุบ-ตับ"' },
+    apex: { title:'ปลายหัวใจ (Apex)', tag:'จุดต่ำสุด', color:'#ff6b81',
+      desc:'ปลายแหลมด้านล่างของหัวใจ มักเป็นจุดที่คลำชีพจรหัวใจได้ชัดเจนที่สุดเวลาบีบตัว' }
+  };
+  // local design-space coordinates (heart apex points down, origin near center)
+  const HOTSPOTS = [
+    { id:'la', x:-46, y:-18 }, { id:'ra', x:46, y:-18 },
+    { id:'lv', x:-42, y:70 }, { id:'rv', x:42, y:70 },
+    { id:'aorta', x:58, y:-98 }, { id:'pa', x:-58, y:-102 },
+    { id:'vc', x:78, y:-58 }, { id:'valve', x:0, y:18 },
+    { id:'apex', x:0, y:132 }
+  ];
+
+  function heartOutlinePoints(){
+    const pts = [];
+    for(let i=0;i<=60;i++){
+      const t = (i/60)*Math.PI*2;
+      const x = 16*Math.pow(Math.sin(t),3);
+      const y = -(13*Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t));
+      pts.push({x:x*8, y:y*8});
+    }
+    return pts;
+  }
+  const OUTLINE = heartOutlinePoints();
+
+  function rotatePoint(p, cos, sin){ return { x:p.x*cos - p.y*sin, y:p.x*sin + p.y*cos }; }
+
+  // ---------- beat / ecg timing ----------
+  function pulseCurve(phase){
+    let v = Math.exp(-Math.pow((phase-0.05)/0.045,2));
+    v += 0.55*Math.exp(-Math.pow((phase-0.22)/0.06,2));
+    return v/1.55;
+  }
+  function ecgValue(phase){
+    let v = 0.12*Math.exp(-Math.pow((phase-0.05)/0.02,2));
+    v += 1.0*Math.exp(-Math.pow((phase-0.15)/0.008,2));
+    v -= 0.32*Math.exp(-Math.pow((phase-0.168)/0.01,2));
+    v += 0.22*Math.exp(-Math.pow((phase-0.35)/0.035,2));
+    return v;
+  }
+  let glowRings = [];
+  let prevPhase = 0;
+  const startTime = performance.now();
+
+  function drawECG(){
+    const w = ecgCanvas.width, h = ecgCanvas.height;
+    ectx.clearRect(0,0,w,h);
+    const now = (performance.now()-startTime)/1000;
+    const period = 60/bpm;
+    const duration = 3.2;
+    ectx.beginPath();
+    for(let px=0; px<w; px++){
+      const t = now - (w-px)/w*duration;
+      let phase = (t % period)/period; if(phase<0) phase += 1;
+      const v = ecgValue(phase);
+      const y = h*0.62 - v*h*0.42;
+      if(px===0) ectx.moveTo(px,y); else ectx.lineTo(px,y);
+    }
+    ectx.strokeStyle = '#ff3b5c';
+    ectx.lineWidth = 2*(window.devicePixelRatio||1);
+    ectx.shadowColor = '#ff3b5c';
+    ectx.shadowBlur = 8;
+    ectx.stroke();
+    ectx.shadowBlur = 0;
+  }
+
+  function drawHeart(cx, cy, angleOffset, scale, phase){
+    const cos = Math.cos(angleOffset), sin = Math.sin(angleOffset);
+    const beat = 1 + 0.14*pulseCurve(phase);
+    const s = scale*beat;
+
+    const toScreen = (p)=>{
+      const r = rotatePoint(p, cos, sin);
+      return { x: cx + r.x*s, y: cy + r.y*s };
+    };
+
+    // vessels behind heart body
+    function tube(p1,p2,p3,color,width){
+      const a=toScreen(p1), b=toScreen(p2), c=toScreen(p3);
+      hctx.beginPath();
+      hctx.moveTo(a.x,a.y);
+      hctx.quadraticCurveTo(b.x,b.y,c.x,c.y);
+      hctx.strokeStyle = color;
+      hctx.lineWidth = width*s*0.09;
+      hctx.lineCap = 'round';
+      hctx.globalAlpha = 0.85;
+      hctx.stroke();
+      hctx.globalAlpha = 1;
+    }
+    tube({x:-30,y:-42},{x:-70,y:-80},{x:-58,y:-118}, '#8f7bff', 14);
+    tube({x:8,y:-45},{x:55,y:-70},{x:62,y:-112}, '#ffb84d', 15);
+    tube({x:50,y:-30},{x:78,y:-42},{x:80,y:-72}, '#6a4b6f', 11);
+
+    // heart body glow
+    hctx.save();
+    const grdCenter = toScreen({x:0,y:20});
+    const grad = hctx.createRadialGradient(grdCenter.x,grdCenter.y,4, grdCenter.x,grdCenter.y, 160*s/8);
+    grad.addColorStop(0, 'rgba(255,59,92,0.35)');
+    grad.addColorStop(1, 'rgba(255,59,92,0)');
+    hctx.fillStyle = grad;
+    hctx.beginPath(); hctx.arc(grdCenter.x, grdCenter.y, 160*s/8, 0, Math.PI*2); hctx.fill();
+    hctx.restore();
+
+    // outline path
+    hctx.beginPath();
+    OUTLINE.forEach((p,i)=>{
+      const sp = toScreen(p);
+      if(i===0) hctx.moveTo(sp.x,sp.y); else hctx.lineTo(sp.x,sp.y);
+    });
+    hctx.closePath();
+    hctx.save();
+    hctx.clip();
+
+    // quadrant fills (approx anatomy split)
+    function fillQuad(x0,y0,x1,y1,color){
+      const p0=toScreen({x:x0,y:y0}), p1=toScreen({x:x1,y:y0}), p2=toScreen({x:x1,y:y1}), p3=toScreen({x:x0,y:y1});
+      hctx.beginPath();
+      hctx.moveTo(p0.x,p0.y); hctx.lineTo(p1.x,p1.y); hctx.lineTo(p2.x,p2.y); hctx.lineTo(p3.x,p3.y);
+      hctx.closePath();
+      hctx.fillStyle = color;
+      hctx.fill();
+    }
+    fillQuad(-140,-140,0,18,'rgba(255,143,163,0.55)');   // left atrium zone
+    fillQuad(0,-140,140,18,'rgba(91,107,255,0.5)');       // right atrium zone
+    fillQuad(-140,18,0,150,'rgba(255,59,92,0.55)');       // left ventricle zone
+    fillQuad(0,18,140,150,'rgba(74,91,219,0.55)');        // right ventricle zone
+
+    // muscle texture lines
+    hctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    hctx.lineWidth = 1;
+    for(let i=-120;i<140;i+=14){
+      const a = toScreen({x:i,y:-140}), b = toScreen({x:i+10,y:150});
+      hctx.beginPath(); hctx.moveTo(a.x,a.y); hctx.lineTo(b.x,b.y); hctx.stroke();
+    }
+    hctx.restore();
+
+    // septum + AV line
+    hctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    hctx.lineWidth = 1.6;
+    const s1=toScreen({x:0,y:-30}), s2=toScreen({x:0,y:130});
+    hctx.beginPath(); hctx.moveTo(s1.x,s1.y); hctx.lineTo(s2.x,s2.y); hctx.stroke();
+    const h1=toScreen({x:-90,y:18}), h2=toScreen({x:90,y:18});
+    hctx.beginPath(); hctx.moveTo(h1.x,h1.y); hctx.lineTo(h2.x,h2.y); hctx.stroke();
+
+    // outline stroke
+    hctx.beginPath();
+    OUTLINE.forEach((p,i)=>{
+      const sp = toScreen(p);
+      if(i===0) hctx.moveTo(sp.x,sp.y); else hctx.lineTo(sp.x,sp.y);
+    });
+    hctx.closePath();
+    hctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    hctx.lineWidth = 2;
+    hctx.shadowColor = '#ff3b5c';
+    hctx.shadowBlur = 16*beat;
+    hctx.stroke();
+    hctx.shadowBlur = 0;
+
+    // hotspots
+    hotspotScreenPositions = [];
+    if(showLabels){
+      HOTSPOTS.forEach(h=>{
+        const sp = toScreen({x:h.x, y:h.y});
+        const part = PARTS[h.id];
+        hctx.beginPath();
+        hctx.arc(sp.x, sp.y, 6, 0, Math.PI*2);
+        hctx.fillStyle = part.color;
+        hctx.shadowColor = part.color;
+        hctx.shadowBlur = 10;
+        hctx.fill();
+        hctx.shadowBlur = 0;
+        hctx.beginPath();
+        hctx.arc(sp.x, sp.y, 10, 0, Math.PI*2);
+        hctx.strokeStyle = 'rgba(255,255,255,0.6)';
+        hctx.lineWidth = 1.2;
+        hctx.stroke();
+        hotspotScreenPositions.push({ id:h.id, x:sp.x, y:sp.y, r:20 });
+      });
+    }
+  }
+
+  function drawGlowRings(){
+    glowRings = glowRings.filter(r=>r.life>0);
+    glowRings.forEach(r=>{
+      hctx.beginPath();
+      hctx.arc(r.x, r.y, r.radius, 0, Math.PI*2);
+      hctx.strokeStyle = `rgba(255,59,92,${r.life*0.5})`;
+      hctx.lineWidth = 3;
+      hctx.stroke();
+      r.radius += 3.2;
+      r.life -= 0.018;
+    });
+  }
+
+  // ---------- pose tracking ----------
+  function onResults(results){
+    hctx.clearRect(0,0,hudCanvas.width, hudCanvas.height);
+    drawGlowRings();
+    drawECG();
+
+    const lm = results.poseLandmarks;
+    const w = hudCanvas.width, h = hudCanvas.height;
+    const okVis = lm && lm[11] && lm[12] && lm[23] && lm[24] &&
+      lm[11].visibility>0.4 && lm[12].visibility>0.4;
+
+    if(!okVis){
+      statusDot.className = '';
+      statusText.textContent = 'ไม่พบร่างกาย — ถอยให้เห็นครึ่งตัวบน';
+      lastPoseFound = false;
+      return;
+    }
+    lastPoseFound = true;
+    statusDot.className = 'live';
+    statusText.textContent = 'ตรวจพบร่างกาย';
+
+    const toScreen = (p)=>({ x:(1-p.x)*w, y:p.y*h });
+    const ls = toScreen(lm[11]), rs = toScreen(lm[12]);
+    const lh = toScreen(lm[23]), rh = toScreen(lm[24]);
+    const shoulderMid = { x:(ls.x+rs.x)/2, y:(ls.y+rs.y)/2 };
+    const hipMid = { x:(lh.x+rh.x)/2, y:(lh.y+rh.y)/2 };
+    const shoulderWidth = Math.hypot(rs.x-ls.x, rs.y-ls.y);
+
+    const dx = hipMid.x - shoulderMid.x, dy = hipMid.y - shoulderMid.y;
+    const torsoAngle = Math.atan2(dy,dx);
+    const angleOffset = torsoAngle - Math.PI/2;
+
+    const cx = shoulderMid.x + 0.30*dx;
+    const cy = shoulderMid.y + 0.30*dy;
+    const scale = Math.max(shoulderWidth*0.9/256, 0.35);
+
+    const period = 60/bpm;
+    const t = (performance.now()-startTime)/1000;
+    let phase = (t % period)/period;
+    if(phase < prevPhase - 0.5){
+      glowRings.push({ x:cx, y:cy, radius:10, life:1 });
+    }
+    prevPhase = phase;
+
+    drawHeart(cx, cy, angleOffset, scale, phase);
+  }
+
+  // click / tap handling for hotspots
+  function handlePointer(clientX, clientY){
+    const rect = hudCanvas.getBoundingClientRect();
+    const x = clientX - rect.left, y = clientY - rect.top;
+    let best = null, bestDist = Infinity;
+    hotspotScreenPositions.forEach(hs=>{
+      const d = Math.hypot(hs.x-x, hs.y-y);
+      if(d < hs.r && d < bestDist){ bestDist = d; best = hs; }
+    });
+    if(best){
+      const part = PARTS[best.id];
+      infoTitle.textContent = part.title;
+      infoDesc.textContent = part.desc;
+      infoTag.textContent = part.tag;
+      infoSw.style.background = part.color;
+      infoSw.style.boxShadow = `0 0 8px ${part.color}`;
+      infoPanel.classList.add('show');
+    }
+  }
+  hudCanvas.addEventListener('click', (e)=> handlePointer(e.clientX, e.clientY));
+  hudCanvas.addEventListener('touchstart', (e)=>{
+    if(e.touches && e.touches[0]) handlePointer(e.touches[0].clientX, e.touches[0].clientY);
+  }, {passive:true});
+
+  async function start(){
+    startBtn.disabled = true;
+    startBtn.textContent = 'กำลังขอสิทธิ์กล้อง…';
+    startErr.style.display = 'none';
+    try{
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video:{ facingMode:'user', width:{ideal:1280}, height:{ideal:720} }, audio:false
+      });
+      video.srcObject = stream;
+      await video.play();
+    }catch(err){
+      startBtn.disabled = false;
+      startBtn.textContent = 'เปิดกล้องแล้วเริ่มดู';
+      startErr.style.display = 'block';
+      startErr.textContent = 'เปิดกล้องไม่สำเร็จ: ' + (err && err.message ? err.message : err) +
+        ' — โปรดอนุญาตการใช้กล้อง และเปิดหน้านี้ผ่าน https:// หรือ localhost';
+      return;
+    }
+    resize();
+    startOverlay.style.display = 'none';
+    dock.style.display = 'flex';
+
+    if(typeof Pose === 'undefined'){
+      statusText.textContent = 'โหลดโมดูลตรวจจับร่างกายไม่สำเร็จ (ตรวจอินเทอร์เน็ต)';
+      return;
+    }
+    const pose = new Pose({ locateFile:(f)=>`https://cdn.jsdelivr.net/npm/@mediapipe/pose/${f}` });
+    pose.setOptions({ modelComplexity:1, smoothLandmarks:true, minDetectionConfidence:0.6, minTrackingConfidence:0.6 });
+    pose.onResults(onResults);
+
+    const camera = new Camera(video, {
+      onFrame: async ()=>{ await pose.send({image:video}); },
+      width:1280, height:720
+    });
+    camera.start();
+  }
+  startBtn.addEventListener('click', start);
+})();
+</script>
+</body>
+</html>
